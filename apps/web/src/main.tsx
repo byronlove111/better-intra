@@ -14,8 +14,8 @@ function shouldRetryQuery(failureCount: number, error: Error) {
   if (!(error instanceof ApiError)) {
     return false
   }
-  // 429 = quota 42, 502 = Intra down/timeout. Wait, then retry once or twice.
-  return error.status === 429 || error.status === 502
+  // Retry gateway timeouts only. 42-backed requests are paced before being sent.
+  return error.status === 502
 }
 
 const queryClient = new QueryClient({

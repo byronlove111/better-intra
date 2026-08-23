@@ -79,11 +79,13 @@ type UserLogtimeResponse = {
 }
 
 export function getMyProfile() {
-  return apiRequest<UserProfile>("/users/me")
+  return apiRequest<UserProfile>("/users/me", { trafficClass: "intra" })
 }
 
 export function getUserProfile(login: string) {
-  return apiRequest<UserProfile>(`/users/${encodeURIComponent(login)}`)
+  return apiRequest<UserProfile>(`/users/${encodeURIComponent(login)}`, {
+    trafficClass: "intra",
+  })
 }
 
 export function updateMyBio(bio: string) {
@@ -160,7 +162,9 @@ export async function getProfileProjects(login: string | undefined) {
     const path = login
       ? `/intra/users/${encodeURIComponent(login)}/projects?${query}`
       : `/me/intra/projects?${query}`
-    const response = await apiRequest<ProjectsResponse>(path)
+    const response = await apiRequest<ProjectsResponse>(path, {
+      trafficClass: "intra",
+    })
     items.push(...response.items)
 
     if (response.items.length < pageSize) break
@@ -178,6 +182,7 @@ export async function getProfileProjects(login: string | undefined) {
 export async function getMyProjectsPage(page: number, pageSize: number) {
   return apiRequest<ProjectsResponse>(
     `/me/intra/projects?page=${page}&page_size=${pageSize}`,
+    { trafficClass: "intra" },
   )
 }
 
@@ -189,11 +194,14 @@ export async function getProfileLogtime(
   const query = new URLSearchParams({ begin_at: beginAt, end_at: endAt })
 
   if (!login) {
-    return apiRequest<MyLogtimeResponse>(`/analytics/logtime?${query}`)
+    return apiRequest<MyLogtimeResponse>(`/analytics/logtime?${query}`, {
+      trafficClass: "intra",
+    })
   }
 
   const response = await apiRequest<UserLogtimeResponse>(
     `/intra/users/${encodeURIComponent(login)}/logtime?${query}`,
+    { trafficClass: "intra" },
   )
 
   return {
