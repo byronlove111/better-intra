@@ -343,7 +343,7 @@ export function DashboardPage() {
                 </div>
               </div>
 
-              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground truncate-3-lines">
                 {bioText}
               </p>
 

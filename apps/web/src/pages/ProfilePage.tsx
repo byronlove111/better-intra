@@ -461,7 +461,7 @@ export function ProfilePage() {
               </div>
             </FieldGroup>
           ) : (
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground truncate">
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground truncate-3-lines">
               {bioText}
             </p>
           )}
