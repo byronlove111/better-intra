@@ -11,13 +11,9 @@ services:
         condition: service_healthy
 
   proxy:
-    # volumes/build/environment herites de compose.yml (image custom buildee
-    # depuis infra/nginx/, template baked-in, cert genere dans le volume
-    # nomme nginx_certs -- plus de bind mount ici, l'ancien nginx.conf/certs/
-    # d'avant l'archi dynamique n'existent plus).
+    # build/environment herites de compose.yml
     # cloudflared parle a "proxy" sur le reseau docker interne (port 443),
     # donc pas besoin de publier de port sur l'hote en prod. "!reset" est
     # necessaire ici : Compose *merge* les listes "ports" entre fichiers
     # (contrairement a la plupart des autres cles liste, qui remplacent),
-    # donc un simple "ports: []" laisserait passer celui de compose.yml.
     ports: !reset []

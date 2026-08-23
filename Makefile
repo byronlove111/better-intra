@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs ps clean kill hard-reset monitoring-up monitoring-down drop-db
+.PHONY: help up down restart logs ps clean kill hard-reset drop-db
 
 help:
 	@echo "BetterIntra — commandes :"
@@ -10,8 +10,6 @@ help:
 	@echo "  make clean    - down + supprime les images buildees (garde le volume Postgres)"
 	@echo "  make kill     - stoppe et supprime TOUS les containers du projet + toutes les images (garde les volumes)"
 	@echo "  make hard-reset - kill puis up : repart de zero sur une base propre"
-	@echo "  make monitoring-up   - lance Prometheus/Grafana en plus (profile monitoring)"
-	@echo "  make monitoring-down - stoppe les containers du profile monitoring"
 	@echo "  make drop-db   - supprime le volume Postgres existant (garde-fou y/N, perte TOTALE des donnees) ; 'make up' le recree ensuite"
 
 # Le sujet accepte Docker OU Podman (cf. docs/devops.md) : docker en priorité
@@ -48,7 +46,7 @@ kill:
 		[yY]|[yY][eE][sS]) ;; \
 		*) echo "Annule."; exit 1 ;; \
 	esac
-	$(COMPOSE) --profile monitoring down --rmi all --remove-orphans
+	$(COMPOSE) down --rmi all --remove-orphans
 
 # kill puis up, pour repartir sur une base propre.
 hard-reset: kill up
@@ -74,12 +72,4 @@ drop-db:
 	$(CONTAINER) volume rm $(DB_VOLUME)
 	@echo "Volume db_data supprime. Relance 'make up' pour repartir sur une base propre."
 
-# Profile monitoring : jamais un prerequis de "make up", opt-in seulement.
-monitoring-up:
-	$(COMPOSE) --profile monitoring up -d
-	@echo "Prometheus : http://localhost:9090 (pas de port publie -> exec docker ou tunnel ssh en attendant Grafana)"
-
-monitoring-down:
-	$(COMPOSE) --profile monitoring stop
-
-include compose/*.mk
+include prod/*.mk

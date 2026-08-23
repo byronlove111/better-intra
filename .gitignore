@@ -28,8 +28,4 @@
 # Personal concept notes (learn-concept skill)
 concepts/
 
-# Legacy local self-signed certs. The proxy now generates its certificate in
-# the named Docker volume `nginx_certs`.
-/infra/nginx/certs/
-
 exports/
