@@ -254,7 +254,7 @@ Important integrity rules include:
 | Projects and evaluations | Paged project list with status/marks and evaluation views for corrector/corrected roles. | `slatrech`, `abbouras` |
 | Follows and presence | Follow/unfollow, followers/following lists and follow-scoped live online status. | `slatrech`, `abbouras` |
 | Direct messages | One-to-one threads, first-message thread creation, message pagination, unread counts, read receipts and blocking. | `abbouras`, `slatrech` |
-| Realtime channel | Authenticated WSS connection, keepalive, reconnection, messages, read receipts, presence and notification events. | `abbouras`, `aykrifa` |
+| Realtime channel | Authenticated WSS connection, keepalive, reconnection, messages, read receipts, presence and notification events. | `abbouras`, `aykrifa`, `kclaudan` |
 | Unified agenda | Displays 42 campus events together with user-created BetterIntra events; owners can create, edit and delete their own events. | `abbouras`, `slatrech` |
 | Public events API | Personal API-key creation/revocation, hashed key storage, rate limiting, OpenAPI docs and five CRUD endpoints. | `abbouras` |
 | Notifications | Seven-day in-app inbox and live delivery for relevant creation, update and deletion actions, including messages, follows and event lifecycle changes. | `abbouras`, `slatrech` |
@@ -270,7 +270,7 @@ The project claims the following fully implemented modules. Major modules are wo
 | # | Subject module | Type | Points | Why it was chosen and how it was implemented | Contributors |
 |---:|---|---|---:|---|---|
 | 1 | Use a framework for both the frontend and backend | Major | 2 | React structures the SPA into pages, layouts, hooks and reusable components. FastAPI structures the backend into typed controllers, services and repositories. | `slatrech`, `abbouras` |
-| 2 | Implement real-time features using WebSockets | Major | 2 | One authenticated WSS channel broadcasts new messages, read receipts, presence and notifications. The frontend implements keepalive, exponential reconnection and cache updates. nginx forwards WebSocket upgrades over HTTPS. | `abbouras`, `aykrifa` |
+| 2 | Implement real-time features using WebSockets | Major | 2 | One authenticated WSS channel broadcasts new messages, read receipts, presence and notifications. The frontend implements keepalive, exponential reconnection and cache updates. nginx forwards WebSocket upgrades over HTTPS. | `abbouras`, `aykrifa`, `kclaudan` |
 | 3 | Allow users to interact with other users | Major | 2 | Public profiles, follow/unfollow lists and a complete basic DM system satisfy the required profile, friends and chat features. | `abbouras`, `slatrech` |
 | 4 | Public API secured by API keys | Major | 2 | BetterIntra events are exposed through five CRUD routes under `/api/v1/events`. Keys are generated per user, stored hashed, revocable, rate-limited and documented by OpenAPI. | `abbouras` |
 | 5 | Use an ORM for the database | Minor | 1 | SQLAlchemy 2 models and repositories manage PostgreSQL entities and transactions; Alembic applies versioned migrations before the API starts. | `abbouras`, `aykrifa` |
@@ -462,6 +462,7 @@ Swagger provides the complete schemas, validation rules and status codes.
 
 - acted as Product Owner and kept the application aligned with the selected 42 modules;
 - prioritized the essential user journeys and helped decide which optional ideas should be removed;
+- contributed to the real-time WebSocket feature, including its product validation and acceptance criteria;
 - reviewed feature behaviour from a user perspective and participated in final smoke testing;
 - contributed to acceptance criteria, demonstration preparation and project documentation.
 
