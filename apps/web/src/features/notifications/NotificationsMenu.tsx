@@ -85,8 +85,9 @@ export function NotificationsMenu({ currentUser }: NotificationsMenuProps) {
       const previous = queryClient.getQueryData<NotificationsResponse>(
         notificationsQueryKey,
       )
-      queryClient.setQueryData(notificationsQueryKey, (current) =>
-        markItemRead(current, notificationId),
+      queryClient.setQueryData<NotificationsResponse>(
+        notificationsQueryKey,
+        (current) => markItemRead(current, notificationId),
       )
       return { previous }
     },
@@ -107,9 +108,9 @@ export function NotificationsMenu({ currentUser }: NotificationsMenuProps) {
       const previous = queryClient.getQueryData<NotificationsResponse>(
         notificationsQueryKey,
       )
-      queryClient.setQueryData(
+      queryClient.setQueryData<NotificationsResponse>(
         notificationsQueryKey,
-        (current: NotificationsResponse | undefined) => {
+        (current) => {
           if (!current) {
             return current
           }
