@@ -16,9 +16,10 @@ server {
         return 200 "ok\n";
     }
 
-    # Redirect HTPP to HTTPS (useless: NGINX will not forwad 80 anyway)
+    # Redirect HTPP to HTTPS
+    # ${PROXY_PORT} est substitue au demarrage du container par l'entrypoint
     location / {
-        return 301 https://$host:8443$request_uri;
+        return 301 https://$host:${PROXY_PORT}$request_uri;
     }
 }
 

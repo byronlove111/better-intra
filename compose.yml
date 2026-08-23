@@ -5,11 +5,12 @@ x-server-base: &server-base
   environment:
     ENVIRONMENT: ${ENVIRONMENT:-dev}
     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-betterintra}:${POSTGRES_PASSWORD:?manquant dans .env}@db:5432/${POSTGRES_DB:-betterintra}
-    FRONTEND_URL: https://${DOMAIN_NAME:?manquant dans .env}
+    # PROXY_PORT est optionnel : omis -> pas de ":port" dans l'URL (HTTPS 443 implicite)
+    FRONTEND_URL: https://${DOMAIN_NAME:?manquant dans .env}${PROXY_PORT:+:${PROXY_PORT}}
     JWT_SECRET: ${JWT_SECRET:?manquant dans .env}
     FORTY_TWO_CLIENT_ID: ${FORTY_TWO_CLIENT_ID:?manquant dans .env}
     FORTY_TWO_CLIENT_SECRET: ${FORTY_TWO_CLIENT_SECRET:?manquant dans .env}
-    FORTY_TWO_REDIRECT_URI: https://${DOMAIN_NAME:?manquant dans .env}/api/auth/callback
+    FORTY_TWO_REDIRECT_URI: https://${DOMAIN_NAME:?manquant dans .env}${PROXY_PORT:+:${PROXY_PORT}}/api/auth/callback
     REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
 
 services:
@@ -90,12 +91,20 @@ services:
 
   proxy:
     container_name: proxy
-    image: docker.io/library/nginx:1.27-alpine
+    build: ./infra/nginx
+    image: ${COMPOSE_PROJECT_NAME:-better-intra}-proxy
+    environment:
+      # DOMAIN_NAME -> CN/SAN du cert self-signed genere par
+      # docker-entrypoint.d/10-generate-cert.sh au demarrage
+      DOMAIN_NAME: ${DOMAIN_NAME:?manquant dans .env}
+      # PROXY_PORT -> substitue par l'entrypoint nginx dans le template (envsubst)
+      # optionnel dans .env, 443 par defaut (port HTTPS standard)
+      PROXY_PORT: ${PROXY_PORT:-443}
+      NGINX_ENVSUBST_FILTER: PROXY_PORT
     volumes:
-      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./infra/nginx/certs:/etc/nginx/certs:ro
+      - nginx_certs:/etc/nginx/certs
     ports:
-      - "8443:443"
+      - "${PROXY_PORT:-443}:443"
     restart: unless-stopped
     depends_on:
       backend:
@@ -129,3 +138,4 @@ services:
 volumes:
   db_data:
   prometheus_data:
+  nginx_certs:

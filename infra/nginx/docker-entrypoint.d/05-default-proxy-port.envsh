@@ -1,0 +1,5 @@
+# Fallback si PROXY_PORT absent/vide -> 443 (port HTTPS standard).
+# .envsh (pas .sh) : source par l'entrypoint nginx (pas execute dans un
+# sous-process), donc l'export reste visible pour 20-envsubst-on-templates.sh
+# qui tourne juste apres et lit PROXY_PORT pour le template.
+export PROXY_PORT="${PROXY_PORT:-443}"
