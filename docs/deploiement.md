@@ -27,22 +27,23 @@ Si une seule manque ou est vide, `docker compose up` refuse de démarrer -> `.en
 | Variable | Sert à |
 |---|---|
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Le container `db` (image Postgres officielle) — et réinjectées dans `DATABASE_URL` côté `backend`/`migrate` |
-| `DOMAIN_NAME` | `host:port` utilisé pour composer `FRONTEND_URL` et `FORTY_TWO_REDIRECT_URI` (interpolation dans `compose.yml`, pas dans `.env` lui-même — les valeurs d'un `env_file` ne s'interpolent pas entre elles). Défaut dev : `localhost:8443` — changer ici pour héberger ailleurs (ex. un hostname du réseau 42) |
+| `DOMAIN_NAME` | **Hostname seul, sans port** (ex. `localhost`, ou un hostname du réseau 42). Combiné à `PROXY_PORT` dans `compose.yml` pour composer `FRONTEND_URL` et `FORTY_TWO_REDIRECT_URI`, et utilisé seul comme CN/SAN du cert self-signed généré par `proxy` (voir « HTTPS en local »). **Obligatoire**, pas de défaut dans `compose.yml` |
+| `PROXY_PORT` | Port HTTPS. **Optionnel** — absent ou vide, `443` est utilisé partout (port publié côté hôte, redirect HTTP→HTTPS de nginx) et l'URL composée (`FRONTEND_URL`/`FORTY_TWO_REDIRECT_URI`) omet le `:port` (443 étant le défaut implicite de `https://`). Le fallback à 443 est appliqué à trois endroits distincts et cohérents entre eux : `compose.yml` (`${PROXY_PORT:-443}`), et `infra/nginx/docker-entrypoint.d/05-default-proxy-port.envsh` côté container (au cas où `proxy` tournerait hors Compose, sans le défaut compose.yml) |
 | `DATABASE_URL` | Valeur par défaut pour le dev **hors Docker** (Homebrew). Dans `compose.yml`, elle est reconstruite à partir des `POSTGRES_*` pour viser `db:5432` (nom du service, pas `localhost`) |
 | `VITE_API_URL` | Build arg de `apps/web/Dockerfile`, figée dans le bundle Vite au build. Reste **relative** (`/api`) — jamais un domaine en dur : le proxy sert front + API sur la même origine, un chemin absolu (`https://<host>/api`) casse ce same-origin dès que `DOMAIN_NAME` change et déclenche du CORS. Changer sa valeur exige un rebuild de `web`, pas juste un restart |
 | `JWT_SECRET` | Clé de signature des JWT. **Obligatoire** (env uniquement, pas de défaut dans le code). Générer avec `openssl rand -base64 48`. Vide → `compose` et le backend refusent de démarrer. Algo / durées restent dans `app/config.py`. |
 | `FORTY_TWO_CLIENT_ID` / `FORTY_TWO_CLIENT_SECRET` | Identifiants de ton app OAuth 42 (https://profile.intra.42.fr/oauth/applications) — à remplir toi-même, jamais en clair dans git |
-| `FORTY_TWO_REDIRECT_URI` | Dérivée de `DOMAIN_NAME` dans `compose.yml` (`https://${DOMAIN_NAME}/api/auth/callback`) — doit être **exactement identique** à ce qui est déclaré côté 42, voir ci-dessous |
+| `FORTY_TWO_REDIRECT_URI` | Dérivée de `DOMAIN_NAME` + `PROXY_PORT` dans `compose.yml` (`https://${DOMAIN_NAME}:${PROXY_PORT}/api/auth/callback`) — doit être **exactement identique** à ce qui est déclaré côté 42, voir ci-dessous |
 | `REDIS_URL` | Cache TTL des réponses Intra (service Compose `redis`). Défaut : `redis://redis:6379/0` |
 
 
 ### Déclarer ta clé 42 (redirect URI)
 
-Sur https://profile.intra.42.fr/oauth/applications, la redirect URI déclarée sur ton app doit être **caractère pour caractère** celle que `compose.yml` construit à partir de `DOMAIN_NAME` :
+Sur https://profile.intra.42.fr/oauth/applications, la redirect URI déclarée sur ton app doit être **caractère pour caractère** celle que `compose.yml` construit à partir de `DOMAIN_NAME` + `PROXY_PORT` :
 
 ```
-https://<DOMAIN_NAME>/api/auth/callback
-# ex. avec le défaut dev : https://localhost:8443/api/auth/callback
+https://<DOMAIN_NAME>:<PROXY_PORT>/api/auth/callback
+# ex. avec DOMAIN_NAME=localhost et PROXY_PORT=8443 : https://localhost:8443/api/auth/callback
 ```
 
 Le préfixe `/api/` compte : c'est celui que route `proxy` vers `backend` (voir « Ce qui tourne »). Une valeur différente (ex. sans `/api`, un autre `DOMAIN_NAME`, ou en direct backend) fait échouer l'échange OAuth avec une erreur de redirect URI côté 42, puisque l'API 42 compare l'URI reçue à celle déclarée au caractère près. Si tu changes `DOMAIN_NAME` (ex. pour héberger sur un hostname du réseau 42), il faut aussi mettre à jour la redirect URI déclarée sur `profile.intra.42.fr`.
@@ -58,9 +59,7 @@ Reste ouvert : `JWT_SECRET` et `FORTY_TWO_CLIENT_SECRET` transitent en clair dan
 make up
 ```
 
-`make up` fait deux choses :
-1. génère un certificat HTTPS self-signed pour `localhost` s'il n'existe pas encore (`make certs`, voir plus bas) ;
-2. build et lance cinq containers : `db` (Postgres), `migrate` (migrations Alembic, puis sort), `backend` (API FastAPI), `web` (front de Swan, build statique servi par nginx) et `proxy` (nginx, HTTPS).
+`make up` build et lance cinq containers : `db` (Postgres), `migrate` (migrations Alembic, puis sort), `backend` (API FastAPI), `web` (front de Swan, build statique servi par nginx) et `proxy` (nginx, HTTPS). Le container `proxy` génère lui-même son certificat HTTPS self-signed à son démarrage s'il n'en a pas déjà un (voir « HTTPS en local » plus bas).
 
 `make up` tourne en foreground (`docker compose up --build`, pas de `-d`) : `Ctrl+C` envoie un SIGINT à Compose et **stoppe tous les containers**, ce n'est pas juste un détachement des logs. Pour les laisser tourner et juste te détacher, il faudrait lancer `docker compose up -d --build` directement (pas ce que fait `make up` actuellement).
 
@@ -74,7 +73,7 @@ make up
 | `migrate` (one-shot) | Applique les migrations Alembic, puis sort | pas de port — voir « Migrations » |
 | `db` (Postgres 16) | Base de données | interne au réseau Docker uniquement (pas de port publié) |
 
-`proxy` route par préfixe (`infra/nginx/nginx.conf`) : `/api/` vers `backend` (le slash final sur `proxy_pass` fait sauter le préfixe — le backend ne connaît que des routes à la racine, `/health`, `/auth/callback`...), tout le reste vers `web`.
+`proxy` route par préfixe (`infra/nginx/templates/default.conf.template`) : `/api/` vers `backend` (le slash final sur `proxy_pass` fait sauter le préfixe — le backend ne connaît que des routes à la racine, `/health`, `/auth/callback`...), tout le reste vers `web`.
 
 Concrètement :
 
@@ -85,7 +84,7 @@ Concrètement :
 | https://localhost:8443/api/health/db | API + Postgres OK (via HTTPS) |
 | https://localhost:8443/api/docs | Swagger |
 
-**Note** : `/nginx-health` (la sonde du proxy) n'est déclarée que sur le bloc `:80` de `infra/nginx/nginx.conf`, qui n'est plus publié sur l'hôte (voir « HTTPS en local »). Elle n'est donc **plus accessible depuis le navigateur** à `https://localhost:8443/nginx-health` — seul le healthcheck Docker/Podman la tape en interne (`http://127.0.0.1/nginx-health` vu depuis *l'intérieur* du container `proxy`). Pour vérifier manuellement : `docker compose exec proxy wget -qO- http://127.0.0.1/nginx-health`.
+**Note** : `/nginx-health` (la sonde du proxy) n'est déclarée que sur le bloc `:80` de `infra/nginx/templates/default.conf.template`, qui n'est plus publié sur l'hôte (voir « HTTPS en local »). Elle n'est donc **plus accessible depuis le navigateur** à `https://localhost:8443/nginx-health` — seul le healthcheck Docker/Podman la tape en interne (`http://127.0.0.1/nginx-health` vu depuis *l'intérieur* du container `proxy`). Pour vérifier manuellement : `docker compose exec proxy wget -qO- http://127.0.0.1/nginx-health`.
 
 **Règle du sujet :** tout point d'entrée accessible depuis l'extérieur de la machine doit être sécurisé (HTTPS), WebSocket compris.
 
@@ -113,23 +112,21 @@ make ps   # colonne STATUS : "Up X (healthy)" pour db/backend/web/proxy, "Exited
 
 ## HTTPS en local
 
-Le certificat servi par `proxy` est **self-signed**, généré sur ta machine via `make certs` — jamais dans l'image nginx, jamais committé (`.gitignore` : `infra/nginx/certs/`), monté en lecture seule dans le container. Chrome affichera un avertissement (« Your connection is not private ») la première fois : c'est attendu, pas un bug.
+Le certificat servi par `proxy` est **self-signed**, généré **par le container lui-même** à son démarrage (`infra/nginx/docker-entrypoint.d/10-generate-cert.sh`, exécuté par l'entrypoint officiel nginx avant que le serveur ne démarre) — CN et SAN pris sur le host de `DOMAIN_NAME` (donc pas figé sur `localhost` : héberger sur un autre hostname, ex. `f6r13s6`, produit un cert valide pour ce hostname). Stocké dans un volume Docker nommé (`nginx_certs`, pas un bind mount host, jamais committé), donc conservé d'un `make up`/`make down` à l'autre. Chrome affichera un avertissement (« Your connection is not private ») la première fois : c'est attendu (self-signed), pas un bug.
 
-- Pour continuer : `Avancé` → `Continuer vers localhost:8443 (dangereux)`.
+- Pour continuer : `Avancé` → `Continuer vers <DOMAIN_NAME> (dangereux)`.
 - Tu ne verras cet écran qu'une fois par machine tant que le certificat ne change pas.
 
-Seul le port `8443` (HTTPS) est publié côté hôte (`compose.yml`) — le port `80` du proxy (redirection HTTP→HTTPS + `/nginx-health`) reste interne au réseau Docker, jamais exposé.
+Seul le port HTTPS (`PROXY_PORT`, `443` par défaut si absent de `.env`) est publié côté hôte (`compose.yml`) — le port `80` du proxy (redirection HTTP→HTTPS + `/nginx-health`) reste interne au réseau Docker, jamais exposé.
 
 ### Régénérer le certificat
 
-```bash
-make certs
-```
-
-Ne fait rien s'il existe déjà. Pour forcer une regénération (ex. après avoir changé de machine) :
+Le cert vit uniquement dans le container `proxy` (volume nommé `nginx_certs`), pas de commande `make` dédiée. Pour en forcer un nouveau (ex. après avoir changé le host de `DOMAIN_NAME`, ou changé de machine) :
 
 ```bash
-rm -rf infra/nginx/certs && make certs
+docker compose stop proxy && docker rm -f proxy
+docker volume rm better-intra_nginx_certs   # nom exact : docker volume ls | grep nginx_certs
+make up
 ```
 
 ## Intégration continue (GitHub Actions)
@@ -142,13 +139,12 @@ Le rejouer en local : `make ci-backend` (Postgres jetable en container, `pytest`
 
 ```bash
 make help      # affiche cette liste (c'est aussi la commande par défaut : `make` tout court)
-make up        # génère le certif si besoin, build + lance db/migrate/backend/web/proxy
+make up        # build + lance db/migrate/backend/web/proxy (proxy genere son certif si besoin)
 make down      # stoppe les containers (garde les données Postgres)
 make restart   # down puis up
 make logs      # suit les logs de tous les services (Ctrl+C pour sortir, ne stoppe rien)
 make ps        # liste les containers et leur état
 make clean     # down + supprime les images buildées (garde le volume Postgres)
-make certs     # (re)génère le certificat HTTPS local si absent
 make ci-backend # rejoue en local le job CI des tests backend
 ```
 
@@ -160,11 +156,11 @@ Rien n'oblige à passer par Compose : Postgres via Homebrew + `uv run uvicorn` e
 
 | Symptôme | Cause probable | Solution |
 |---|---|---|
-| `port is already allocated` sur 8443 | Un autre service tourne déjà dessus | `make down` ailleurs, ou changer le port publié dans `compose.yml` |
+| `port is already allocated` sur 8443 | Un autre service tourne déjà dessus | `make down` ailleurs, ou changer `PROXY_PORT` (et `DOMAIN_NAME`) dans `.env` — pas besoin de toucher `compose.yml`, le port publié en dépend directement |
 | `rootlessport cannot expose privileged port` (Podman) | Podman rootless (sans root) ne peut pas bind un port < 1024 — mais `proxy` publie déjà sur `8443` (non-privilégié), donc ça ne devrait pas arriver avec la conf actuelle | Vérifie que `compose.yml` publie bien `8443:443` et pas `443:443` |
 | `Connection is not private` dans Chrome | Certificat self-signed (normal, voir plus haut) | `Avancé` → `Continuer vers localhost:8443` |
 | L'API renvoie une erreur DB au démarrage | Ne devrait plus arriver : `backend` attend que `db` soit *healthy* | Si ça se produit quand même, `make ps` pour voir quel service est `unhealthy`, puis `make logs` |
-| Une modif de `infra/nginx/nginx.conf` n'a aucun effet | `make restart` (ou `nginx -s reload`) ne suffit pas : le fichier est monté en bind mount **fichier**, attaché à son inode d'origine. La plupart des éditeurs écrivent un nouveau fichier puis le renomment → nouvel inode, et le container continue de servir l'ancien contenu | `make down && make up` (recrée les containers, donc remonte le fichier). Pour vérifier ce que voit vraiment nginx : `docker compose exec proxy cat /etc/nginx/conf.d/default.conf` |
+| Une modif de `infra/nginx/templates/default.conf.template` n'a aucun effet | Le fichier est **copié dans l'image** au build (`infra/nginx/Dockerfile`), pas de bind mount — et c'est un **template** (`${PROXY_PORT}` etc.) substitué par l'entrypoint officiel nginx (`envsubst`) une seule fois, **au démarrage** du container. Ni `nginx -s reload` ni un simple restart ne suffisent : il faut une nouvelle image | `make up` (Compose rebuild l'image `proxy` si le contexte `infra/nginx/` a changé). Pour vérifier ce que voit vraiment nginx après substitution : `docker compose exec proxy cat /etc/nginx/conf.d/default.conf` |
 | `proxy` reste `unhealthy` alors que le site répond | La sonde `/nginx-health` ne renvoie pas 200 | `docker compose exec proxy wget -qO- http://127.0.0.1/nginx-health` doit afficher `ok`. Attention : un `return` placé directement dans un bloc `server` s'exécute avant la sélection des `location` et court-circuiterait la sonde |
 | Erreur de redirect URI au login 42 | `FORTY_TWO_REDIRECT_URI` (`.env`) ne correspond pas *exactement* à l'URI déclarée sur https://profile.intra.42.fr/oauth/applications | Les deux doivent être identiques caractère pour caractère : `https://localhost:8443/api/auth/callback` |
 | CORS bloqué côté front | `VITE_API_URL` n'est pas relative (`/api`) — tout doit passer par `proxy`, aucun cross-origin prévu | Vérifier `VITE_API_URL=/api` dans `.env`, rebuild `web` |
@@ -175,7 +171,7 @@ Rien n'oblige à passer par Compose : Postgres via Homebrew + `uv run uvicorn` e
 - **Outils de visualisation des tables** et documentation du schéma (ERD généré) — retiré (`adminer`), à remplacer par un schéma Mermaid ou un autre visualiseur si besoin.
 - **Secrets Compose** : `JWT_SECRET` et `FORTY_TWO_CLIENT_SECRET` transitent en clair dans le fichier d'environnement du container `backend`. Les secrets Compose (`secrets:` + convention `_FILE`) seraient plus propres, mais demandent que `app/config.py` sache lire une valeur depuis un fichier — à arbitrer avec Malik.
 - Seed / données de démo, éventuelle machine de démo déjà chaude.
-- Endpoints WebSocket (chat, notifs, online) : le backend a déjà l'implémentation (`app/realtime/`, `app/chat/`, DM + presence), et le `proxy` est déjà prêt à les faire passer (upgrade HTTP→WS géré dans `infra/nginx/nginx.conf` sur `/api/`, forcément en `wss://` côté navigateur puisque tout passe par HTTPS) — mais rien côté front (`apps/web`) ne les consomme encore.
+- Endpoints WebSocket (chat, notifs, online) : le backend a déjà l'implémentation (`app/realtime/`, `app/chat/`, DM + presence), et le `proxy` est déjà prêt à les faire passer (upgrade HTTP→WS géré dans `infra/nginx/templates/default.conf.template` sur `/api/`, forcément en `wss://` côté navigateur puisque tout passe par HTTPS) — mais rien côté front (`apps/web`) ne les consomme encore.
 - Bonus monitoring (Prometheus + Grafana) si le temps le permet : pas encore de service dans `compose.yml`. Les métriques HTTP standard (endpoints les plus appelés) seraient quasi gratuites (`prometheus-fastapi-instrumentator`) ; suivre la conso de quota API 42 par endpoint demanderait un compteur custom côté `app/intra/`, à voir avec Malik.
 
 Suivi détaillé de ces points : [`docs/devops.md`](devops.md).
@@ -186,7 +182,7 @@ La machine reste `localhost` (pas de vrai domaine/prod à prévoir), mais côté
 
 Déjà réglé :
 - ~~Port 8000 du `backend` publié en clair~~ — retiré, `backend` ne publie plus aucun port (voir `compose.yml`).
-- ~~`FORTY_TWO_REDIRECT_URI` pointant sur `:8000`~~ — `.env.example` déclare déjà `https://localhost:8443/api/auth/callback`.
+- ~~`FORTY_TWO_REDIRECT_URI` pointant sur `:8000`~~ — calculée dans `compose.yml` depuis `DOMAIN_NAME` + `PROXY_PORT`, plus jamais lue depuis `.env`.
 - ~~Port `8080` (HTTP) du proxy~~ — retiré de `compose.yml`, plus rien ne publie le port 80 côté hôte.
 
 Encore ouvert :
@@ -247,6 +243,6 @@ Le hot reload demande **deux** conditions : le fichier est dans un dossier mont�
 | `.py` dans `apps/server/alembic/` | aucun effet tant que `migrate` n'a pas tourné → `make up` |
 | `pyproject.toml` / `uv.lock`, `alembic.ini`, `Dockerfile` | non montés, figés dans l'image → `make up` (rebuild) |
 | `.env`, `compose.yml` | figés à la création du container → `make up` (recrée) |
-| `infra/nginx/nginx.conf` | bind mount de fichier, attaché à son inode d'origine → `make down && make up` |
+| `infra/nginx/templates/default.conf.template` | copié dans l'image au build (`infra/nginx/Dockerfile`), pas de bind mount → `make up` (rebuild) |
 
 Les données Postgres, elles, vivent toujours dans un volume Docker nommé (`db_data`) — pas un bind mount — donc rien à perdre en repassant d'un mode à l'autre.
