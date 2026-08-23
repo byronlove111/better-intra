@@ -113,29 +113,6 @@ def test_api_key_lifecycle_and_public_events_crud(
     assert again.status_code == 409
 
 
-def test_public_event_accepts_starts_at_alias(
-    client: TestClient,
-    user_a: dict[str, Any],
-) -> None:
-    raw_key = _create_api_key(client, user_a["access_token"])["key"]
-    begin = datetime.now(UTC) + timedelta(days=2)
-    end = begin + timedelta(hours=1)
-    response = client.post(
-        "/api/v1/events",
-        headers={"X-API-Key": raw_key},
-        json={
-            "title": "Alias dates",
-            "starts_at": begin.isoformat(),
-            "ends_at": end.isoformat(),
-        },
-    )
-    assert response.status_code == 201, response.text
-    body = response.json()
-    assert body["title"] == "Alias dates"
-    assert "begin_at" in body
-    assert "end_at" in body
-
-
 def test_public_event_rejects_bad_dates(client: TestClient, user_a: dict[str, Any]) -> None:
     raw_key = _create_api_key(client, user_a["access_token"])["key"]
     begin = datetime.now(UTC) + timedelta(days=1)

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def _empty_str_to_none(value: str | None) -> str | None:
@@ -24,14 +24,12 @@ def _require_http_url(value: object) -> object:
 
 
 class EventCreate(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=5000)
     location: str | None = Field(default=None, max_length=255)
     url: str | None = Field(default=None, max_length=2048)
-    begin_at: datetime = Field(validation_alias=AliasChoices("begin_at", "starts_at"))
-    end_at: datetime = Field(validation_alias=AliasChoices("end_at", "ends_at"))
+    begin_at: datetime
+    end_at: datetime
 
     @field_validator("description", "location", mode="before")
     @classmethod
@@ -53,20 +51,12 @@ class EventCreate(BaseModel):
 
 
 class EventUpdate(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=5000)
     location: str | None = Field(default=None, max_length=255)
     url: str | None = Field(default=None, max_length=2048)
-    begin_at: datetime | None = Field(
-        default=None,
-        validation_alias=AliasChoices("begin_at", "starts_at"),
-    )
-    end_at: datetime | None = Field(
-        default=None,
-        validation_alias=AliasChoices("end_at", "ends_at"),
-    )
+    begin_at: datetime | None = None
+    end_at: datetime | None = None
 
     @field_validator("description", "location", mode="before")
     @classmethod
