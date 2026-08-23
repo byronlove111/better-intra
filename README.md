@@ -339,7 +339,7 @@ make up
 
 This command:
 
-1. generates a local self-signed TLS certificate in the Docker `nginx_certs` volume if necessary;
+1. generates a local self-signed TLS certificate for the reverse proxy;
 2. builds the backend and frontend images;
 3. starts PostgreSQL and Redis;
 4. applies Alembic migrations through the one-shot `migrate` service;
@@ -431,7 +431,7 @@ curl -sk "https://localhost:8443/api/api/v1/events?limit=20" \
   -H "X-API-Key: bi_replace_with_your_key"
 ```
 
-`-k` is required locally because the proxy certificate is self-signed and kept in the Docker volume, not in `infra/nginx/certs/`. The external URL contains the reverse-proxy prefix `/api` followed by the backend public route `/api/v1/events`. When the backend is run directly on port 8000, use `http://localhost:8000/api/v1/events` instead.
+`-k` is required locally because the proxy certificate is self-signed, regenerated on every container start. The external URL contains the reverse-proxy prefix `/api` followed by the backend public route `/api/v1/events`. When the backend is run directly on port 8000, use `http://localhost:8000/api/v1/events` instead.
 
 Create an event with ISO 8601 `begin_at` and `end_at` values:
 
@@ -525,7 +525,7 @@ better-intra/
 │   ├── docs/         # Docusaurus developer documentation
 │   └── api-lab/      # API smoke-test client used during development
 ├── docs/             # Product scope, deployment and architecture notes
-├── infra/            # nginx, TLS and optional monitoring configuration
+├── infra/            # nginx and TLS configuration
 ├── compose.yml       # Complete service orchestration
 ├── Makefile          # Evaluation and maintenance commands
 └── README.md

@@ -41,11 +41,6 @@ Le “deploy” du sujet = **comment on lance proprement le projet pour l’éva
 - Pas de secrets dans git + doc run claire
 - Chrome clean (pas de mixed content / cert foireux si évitable)
 
-### Bonus si tu veux aller plus loin (pas requis par notre CDC)
-
-Le cahier des charges coupe volontairement la grosse observabilité (ELK / Prometheus / etc.).  
-**Tu peux quand même** ajouter des trucs du genre Grafana, Prometheus, Loki, monitoring, alerting… si ça t’intéresse ou pour des points modules du sujet — **à ta charge**, sans bloquer le reste de l’équipe, et sans en faire une dépendance pour lancer le MVP.
-
 Priorité = le minimum ci-dessus qui marche le jour J.
 
 ---
@@ -172,8 +167,7 @@ Côté front (Swan) : une var du genre `VITE_API_URL` vers l’URL **HTTPS** pub
 
 - Seed SQL / script de données de démo  
 - Petite VM / VPS déjà up le jour J  
-- Backup minimal de la DB de démo  
-- Monitoring (Grafana, Prometheus, etc.) si tu veux — **pas** dans le minimum BetterIntra
+- Backup minimal de la DB de démo
 
 ---
 

@@ -112,22 +112,11 @@ make ps   # colonne STATUS : "Up X (healthy)" pour db/backend/web/proxy, "Exited
 
 ## HTTPS en local
 
-Le certificat servi par `proxy` est **self-signed**, généré **par le container lui-même** à son démarrage (`infra/nginx/docker-entrypoint.d/10-generate-cert.sh`, exécuté par l'entrypoint officiel nginx avant que le serveur ne démarre) — CN et SAN pris sur le host de `DOMAIN_NAME` (donc pas figé sur `localhost` : héberger sur un autre hostname, ex. `f6r13s6`, produit un cert valide pour ce hostname). Stocké dans un volume Docker nommé (`nginx_certs`, pas un bind mount host, jamais committé), donc conservé d'un `make up`/`make down` à l'autre. Chrome affichera un avertissement (« Your connection is not private ») la première fois : c'est attendu (self-signed), pas un bug.
+Le certificat servi par `proxy` est **self-signed**, généré **par le container lui-même** à chaque démarrage (`infra/nginx/docker-entrypoint.d/10-generate-cert.sh`, exécuté par l'entrypoint officiel nginx avant que le serveur ne démarre) — CN et SAN pris sur le host de `DOMAIN_NAME` (donc pas figé sur `localhost` : héberger sur un autre hostname, ex. `f6r13s6`, produit un cert valide pour ce hostname). Pas de volume ni de bind mount : le cert vit dans la couche jetable du container, régénéré à chaque redémarrage — pas de risque de CN périmé si `DOMAIN_NAME` change entre deux déploiements. Chrome affichera un avertissement (« Your connection is not private ») la première fois : c'est attendu (self-signed), pas un bug.
 
 - Pour continuer : `Avancé` → `Continuer vers <DOMAIN_NAME> (dangereux)`.
-- Tu ne verras cet écran qu'une fois par machine tant que le certificat ne change pas.
 
 Seul le port HTTPS (`PROXY_PORT`, `443` par défaut si absent de `.env`) est publié côté hôte (`compose.yml`) — le port `80` du proxy (redirection HTTP→HTTPS + `/nginx-health`) reste interne au réseau Docker, jamais exposé.
-
-### Régénérer le certificat
-
-Le cert vit uniquement dans le container `proxy` (volume nommé `nginx_certs`), pas de commande `make` dédiée. Pour en forcer un nouveau (ex. après avoir changé le host de `DOMAIN_NAME`, ou changé de machine) :
-
-```bash
-docker compose stop proxy && docker rm -f proxy
-docker volume rm better-intra_nginx_certs   # nom exact : docker volume ls | grep nginx_certs
-make up
-```
 
 ## Intégration continue (GitHub Actions)
 
@@ -172,7 +161,6 @@ Rien n'oblige à passer par Compose : Postgres via Homebrew + `uv run uvicorn` e
 - **Secrets Compose** : `JWT_SECRET` et `FORTY_TWO_CLIENT_SECRET` transitent en clair dans le fichier d'environnement du container `backend`. Les secrets Compose (`secrets:` + convention `_FILE`) seraient plus propres, mais demandent que `app/config.py` sache lire une valeur depuis un fichier — à arbitrer avec Malik.
 - Seed / données de démo, éventuelle machine de démo déjà chaude.
 - Endpoints WebSocket (chat, notifs, online) : le backend a déjà l'implémentation (`app/realtime/`, `app/chat/`, DM + presence), et le `proxy` est déjà prêt à les faire passer (upgrade HTTP→WS géré dans `infra/nginx/templates/default.conf.template` sur `/api/`, forcément en `wss://` côté navigateur puisque tout passe par HTTPS) — mais rien côté front (`apps/web`) ne les consomme encore.
-- Bonus monitoring (Prometheus + Grafana) si le temps le permet : pas encore de service dans `compose.yml`. Les métriques HTTP standard (endpoints les plus appelés) seraient quasi gratuites (`prometheus-fastapi-instrumentator`) ; suivre la conso de quota API 42 par endpoint demanderait un compteur custom côté `app/intra/`, à voir avec Malik.
 
 Suivi détaillé de ces points : [`docs/devops.md`](devops.md).
 

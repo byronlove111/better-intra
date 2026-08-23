@@ -1,5 +1,5 @@
 DOMAIN_NAME ?= betterintra.ayoub-krifa.fr
-PROD_COMPOSE := $(COMPOSE) -f compose.yml -f compose/prod-compose.yml
+PROD_COMPOSE := $(COMPOSE) -f compose.yml -f prod/compose.yml
 
 prod:
 	$(PROD_COMPOSE) up -d --build
