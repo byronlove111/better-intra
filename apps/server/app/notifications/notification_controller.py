@@ -3,7 +3,11 @@ from sqlalchemy.orm import Session
 
 from app.deps import get_db, require_intra_linked
 from app.notifications import notification_service
-from app.notifications.notification_schemas import NotificationListOut
+from app.notifications.notification_schemas import (
+    NotificationListOut,
+    NotificationOut,
+    NotificationReadAllOut,
+)
 from app.users.user_model import User
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -14,8 +18,8 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
     response_model=NotificationListOut,
     summary="List my notifications",
     description=(
-        "Simple inbox: type, body, clickable url, created_at. "
-        "No mute / no mark-as-read. Items older than 7 days are deleted automatically."
+        "Inbox: type, body, clickable url, created_at, read_at. "
+        "Items older than 7 days are deleted automatically."
     ),
 )
 def list_notifications(
@@ -24,3 +28,32 @@ def list_notifications(
     current_user: User = Depends(require_intra_linked),
 ) -> NotificationListOut:
     return notification_service.list_notifications(db, user_id=current_user.id, limit=limit)
+
+
+@router.post(
+    "/read-all",
+    response_model=NotificationReadAllOut,
+    summary="Mark all my notifications as read",
+)
+def mark_all_read(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_intra_linked),
+) -> NotificationReadAllOut:
+    return notification_service.mark_all_notifications_read(db, user_id=current_user.id)
+
+
+@router.post(
+    "/{notification_id}/read",
+    response_model=NotificationOut,
+    summary="Mark one notification as read",
+)
+def mark_read(
+    notification_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_intra_linked),
+) -> NotificationOut:
+    return notification_service.mark_notification_read(
+        db,
+        user_id=current_user.id,
+        notification_id=notification_id,
+    )

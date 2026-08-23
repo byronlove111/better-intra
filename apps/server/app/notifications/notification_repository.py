@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.notifications.notification_model import Notification
@@ -61,3 +61,45 @@ def list_for_user(db: Session, *, user_id: int, limit: int = 50) -> list[Notific
             .limit(limit)
         ).all()
     )
+
+
+def count_unread(db: Session, *, user_id: int) -> int:
+    cutoff = datetime.now(UTC) - timedelta(days=TTL_DAYS)
+    total = db.scalar(
+        select(func.count())
+        .select_from(Notification)
+        .where(
+            Notification.user_id == user_id,
+            Notification.created_at >= cutoff,
+            Notification.read_at.is_(None),
+        )
+    )
+    return int(total or 0)
+
+
+def get_for_user(db: Session, *, user_id: int, notification_id: int) -> Notification | None:
+    return db.scalar(
+        select(Notification).where(
+            Notification.id == notification_id,
+            Notification.user_id == user_id,
+        )
+    )
+
+
+def mark_read(db: Session, row: Notification) -> Notification:
+    if row.read_at is None:
+        row.read_at = datetime.now(UTC)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    return row
+
+
+def mark_all_read(db: Session, *, user_id: int) -> int:
+    result = db.execute(
+        update(Notification)
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .values(read_at=datetime.now(UTC))
+    )
+    db.commit()
+    return int(result.rowcount or 0)
