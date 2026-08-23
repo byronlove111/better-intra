@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs ps clean kill hard-reset drop-db
+.PHONY: help up down restart logs ps clean kill hard-reset drop-db prod prod-log
 
 help:
 	@echo "BetterIntra — commandes :"
