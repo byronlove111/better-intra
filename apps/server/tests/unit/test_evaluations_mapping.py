@@ -70,3 +70,45 @@ def test_build_evaluation_includes_feedbacks() -> None:
             ],
         }
     ]
+
+
+def test_build_evaluation_feedbacks_from_scale_team_root() -> None:
+    """Index payloads often omit nested feedbacks but set feedback_rating + feedback."""
+    out = build_evaluation(
+        {
+            "id": 1,
+            "begin_at": "2026-05-26T14:15:00.000Z",
+            "final_mark": 80,
+            "comment": "Ok",
+            "corrector": {"login": "alice"},
+            "correcteds": [{"login": "bob"}],
+            "team": {"name": "bob's team", "project_gitlab_path": "cursus/libft"},
+            "feedbacks": [],
+            "feedback_rating": 4,
+            "feedback": "Ponctuel et clair",
+        },
+        role="corrector",
+    )
+    assert out["feedbacks"] == [
+        {
+            "from_login": None,
+            "rating": 4,
+            "comment": "Ponctuel et clair",
+            "details": [],
+        }
+    ]
+
+
+def test_build_evaluation_feedbacks_accepts_rate_alias() -> None:
+    out = build_evaluation(
+        {
+            "id": 2,
+            "corrector": {"login": "alice"},
+            "correcteds": [{"login": "bob"}],
+            "team": {},
+            "feedbacks": [{"user": {"login": "bob"}, "rate": 3, "comment": "  ok  "}],
+        },
+        role="corrected",
+    )
+    assert out["feedbacks"][0]["rating"] == 3
+    assert out["feedbacks"][0]["comment"] == "ok"
