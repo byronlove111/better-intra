@@ -70,6 +70,7 @@ services:
 
   # build Vite static
   web:
+    container_name: web
     build:
       context: ./apps/web
       # VITE_API_URL est utilisee au build seulement.

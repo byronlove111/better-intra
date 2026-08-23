@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs ps clean kill hard-reset certs monitoring-up monitoring-down
+.PHONY: help up down restart logs ps clean kill hard-reset certs monitoring-up monitoring-down drop-db
 
 help:
 	@echo "BetterIntra — commandes :"
@@ -13,6 +13,7 @@ help:
 	@echo "  make certs    - (re)genere le certificat self-signed du proxy nginx"
 	@echo "  make monitoring-up   - lance Prometheus/Grafana en plus (profile monitoring)"
 	@echo "  make monitoring-down - stoppe les containers du profile monitoring"
+	@echo "  make drop-db   - supprime le volume Postgres existant (garde-fou y/N, perte TOTALE des donnees) ; 'make up' le recree ensuite"
 
 CERT_DIR := infra/nginx/certs
 # Certif self-signed local pour nginx tls:
@@ -67,6 +68,27 @@ kill:
 # kill puis up, pour repartir sur une base propre.
 hard-reset: kill up
 
+# Nom reel du volume Postgres tel que cree par compose (prefixe COMPOSE_PROJECT_NAME).
+DB_VOLUME := $(shell $(CONTAINER) volume ls -q --filter name=db_data 2>/dev/null)
+
+# Supprime le volume Postgres : perte TOTALE des donnees, confirmation obligatoire.
+# 'make up' recree le volume vide et rejoue les migrations au prochain lancement.
+drop-db:
+	@if [ -z "$(DB_VOLUME)" ]; then \
+		echo "Aucun volume db_data trouve, rien a reinitialiser."; \
+		exit 1; \
+	fi
+	@printf "Supprime TOUTES les donnees Postgres (volume $(DB_VOLUME)). Continuer ? [y/N] "; \
+	read -r reply; \
+	case "$$reply" in \
+		[yY]|[yY][eE][sS]) ;; \
+		*) echo "Annule."; exit 1 ;; \
+	esac
+	$(COMPOSE) stop db
+	$(CONTAINER) rm -f db
+	$(CONTAINER) volume rm $(DB_VOLUME)
+	@echo "Volume db_data supprime. Relance 'make up' pour repartir sur une base propre."
+
 # Profile monitoring : jamais un prerequis de "make up", opt-in seulement.
 monitoring-up:
 	$(COMPOSE) --profile monitoring up -d
@@ -75,4 +97,4 @@ monitoring-up:
 monitoring-down:
 	$(COMPOSE) --profile monitoring stop
 
-include *.mk
+include compose/*.mk
