@@ -224,15 +224,26 @@ export function EvaluationsPage() {
                     {evaluation.comment?.trim()
                       || "Aucun commentaire de correction."}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {evaluation.feedback_rating !== undefined
-                    && evaluation.feedback_rating !== null
-                      ? `Avis évaluateur · ${evaluation.feedback_rating}/5`
-                      : "Avis évaluateur indisponible"}
-                    {evaluation.feedback_comment?.trim()
-                      ? ` · ${evaluation.feedback_comment}`
-                      : ""}
-                  </p>
+                  {(evaluation.feedbacks ?? []).length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Pas encore d’avis de l’évalué sur le correcteur.
+                    </p>
+                  ) : (
+                    (evaluation.feedbacks ?? []).map((feedback, feedbackIndex) => (
+                      <p
+                        key={`${evaluation.id}-fb-${feedbackIndex}`}
+                        className="text-xs text-muted-foreground"
+                      >
+                        {feedback.rating != null
+                          ? `Avis sur le correcteur · ${feedback.rating}/5`
+                          : "Avis sur le correcteur"}
+                        {feedback.from_login ? ` · @${feedback.from_login}` : ""}
+                        {feedback.comment?.trim()
+                          ? ` · ${feedback.comment.trim()}`
+                          : ""}
+                      </p>
+                    ))
+                  )}
                 </div>
               </li>
             )

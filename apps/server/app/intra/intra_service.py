@@ -321,31 +321,74 @@ def _team_project_name(team: dict[str, Any] | None) -> tuple[str | None, str | N
     return slug, slug
 
 
+def _as_int(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return None
+
+
 def _build_evaluation_feedbacks(item: dict[str, Any]) -> list[dict[str, Any]]:
-    """Ratings/comments from corrected → corrector (already on the scale_team payload)."""
-    raw = item.get("feedbacks")
-    if not isinstance(raw, list):
-        return []
+    """Ratings/comments from corrected → corrector.
+
+    Nested ``feedbacks`` are present on some payloads. The scale_teams index also
+    exposes ``feedback_rating`` + ``feedback`` on the scale_team itself.
+    """
     out: list[dict[str, Any]] = []
-    for fb in raw:
-        if not isinstance(fb, dict):
-            continue
-        user = fb.get("user") or {}
-        details_raw = fb.get("feedback_details") or []
-        details = [
-            {"kind": d.get("kind"), "rate": d.get("rate")}
-            for d in details_raw
-            if isinstance(d, dict) and d.get("kind") is not None
-        ]
-        out.append(
-            {
-                "from_login": user.get("login") if isinstance(user, dict) else None,
-                "rating": fb.get("rating"),
-                "comment": fb.get("comment"),
-                "details": details,
-            }
-        )
-    return out
+    raw = item.get("feedbacks")
+    if isinstance(raw, list):
+        for fb in raw:
+            if not isinstance(fb, dict):
+                continue
+            user = fb.get("user") or {}
+            details_raw = fb.get("feedback_details") or []
+            details = [
+                {"kind": d.get("kind"), "rate": d.get("rate")}
+                for d in details_raw
+                if isinstance(d, dict) and d.get("kind") is not None
+            ]
+            rating = _as_int(fb.get("rating"))
+            if rating is None:
+                rating = _as_int(fb.get("rate"))
+            comment = fb.get("comment")
+            if isinstance(comment, str):
+                comment = comment.strip() or None
+            else:
+                comment = None
+            if rating is None and not comment and not details:
+                continue
+            out.append(
+                {
+                    "from_login": user.get("login") if isinstance(user, dict) else None,
+                    "rating": rating,
+                    "comment": comment,
+                    "details": details,
+                }
+            )
+    if out:
+        return out
+
+    rating = _as_int(item.get("feedback_rating"))
+    comment = item.get("feedback")
+    if isinstance(comment, str):
+        comment = comment.strip() or None
+    else:
+        comment = None
+    if rating is None and not comment:
+        return []
+    return [
+        {
+            "from_login": None,
+            "rating": rating,
+            "comment": comment,
+            "details": [],
+        }
+    ]
 
 
 def build_evaluation(item: dict[str, Any], *, role: str) -> dict[str, Any]:

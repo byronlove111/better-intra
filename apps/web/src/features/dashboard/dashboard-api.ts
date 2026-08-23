@@ -35,6 +35,12 @@ export async function getNotifications() {
   return response.items
 }
 
+export type IntraEvaluationFeedback = {
+  from_login: string | null
+  rating: number | null
+  comment: string | null
+}
+
 export type IntraEvaluation = {
   id: number
   role: "corrector" | "corrected"
@@ -44,9 +50,7 @@ export type IntraEvaluation = {
   project_name: string | null
   corrector_login: string | null
   corrected_logins: string[]
-  // Ces champs seront affichés si le backend expose le feedback sur l'évaluateur.
-  feedback_rating?: number | null
-  feedback_comment?: string | null
+  feedbacks: IntraEvaluationFeedback[]
 }
 
 type EvaluationsResponse = {
