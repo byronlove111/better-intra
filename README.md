@@ -13,7 +13,7 @@ Key features include:
 - secure email/password authentication with JWT access and refresh tokens;
 - optional 42 OAuth account linking;
 - a unified dashboard and profile with cursus, projects, evaluations, campus and wallet data;
-- editable biography, avatar and profile banner;
+- editable biography, avatar and profile banner, with validated image uploads and deletion controls;
 - student search, follows, follower/following lists and live online status;
 - one-to-one direct messages, read receipts and user blocking;
 - a unified agenda combining 42 events and BetterIntra events;
@@ -249,7 +249,7 @@ Important integrity rules include:
 | Local authentication | Registration, login, Argon2 password hashing, JWT access/refresh sessions, protected frontend routes and logout. | `abbouras`, `slatrech` |
 | 42 OAuth and API proxy | Links an existing BetterIntra account to 42, refreshes 42 tokens and exposes read-only 42 data through the backend. | `abbouras`, `slatrech` |
 | Dashboard | Summarizes profile, level, milestone, correction points, evaluations, events, online friends and active projects. | `slatrech`, `abbouras` |
-| Unified profiles | Own and public student profiles, biography editing, avatar/banner management, cursus and project information. | `slatrech`, `abbouras` |
+| Unified profiles | Own and public student profiles, biography editing, validated avatar/banner image uploads, deletion controls, cursus and project information. Uploaded media remains local to BetterIntra and is never sent to the 42 API. | `slatrech`, `abbouras` |
 | Student search | Debounced lookup by 42 login and navigation to public profiles. | `slatrech`, `abbouras` |
 | Projects and evaluations | Paged project list with status/marks and evaluation views for corrector/corrected roles. | `slatrech`, `abbouras` |
 | Follows and presence | Follow/unfollow, followers/following lists and follow-scoped live online status. | `slatrech`, `abbouras` |
@@ -257,10 +257,10 @@ Important integrity rules include:
 | Realtime channel | Authenticated WSS connection, keepalive, reconnection, messages, read receipts, presence and notification events. | `abbouras`, `aykrifa`, `kclaudan` |
 | Unified agenda | Displays 42 campus events together with user-created BetterIntra events; owners can create, edit and delete their own events. | `abbouras`, `slatrech` |
 | Public events API | Personal API-key creation/revocation, hashed key storage, rate limiting, OpenAPI docs and five CRUD endpoints. | `abbouras` |
-| Notifications | Seven-day in-app inbox and live delivery for relevant creation, update and deletion actions, including messages, follows and event lifecycle changes. | `abbouras`, `slatrech` |
+| Notifications | Seven-day in-app inbox with read-state controls and live delivery for incoming direct messages, follows and BetterIntra event creation. | `abbouras`, `slatrech` |
 | Logtime analytics | Date-range selection, summary cards, daily/weekly/weekday charts, ten-minute refresh and CSV/PDF export. | `aykrifa`, `abbouras` |
 | Privacy and account control | Privacy Policy, Terms of Service, custom media deletion and confirmed account/data deletion. | `slatrech`, `abbouras` |
-| Deployment and CI | Docker images, Compose orchestration, migrations, health checks, same-origin HTTPS/WSS proxy and GitHub Actions. | `aykrifa`, `abbouras` |
+| Deployment and CI | Docker images, Compose orchestration, migrations, health checks, same-origin HTTPS/WSS proxy, persistent profile-media storage and GitHub Actions. | `aykrifa`, `abbouras` |
 | Product definition and QA | Scope selection, prioritization, acceptance criteria, demonstration flow and final cross-feature validation. | `kclaudan`, all team members |
 
 ## Modules
@@ -277,10 +277,10 @@ The project claims the following fully implemented modules. Major modules are wo
 | 6 | Standard user management and authentication | Major | 2 | Users can register and log in securely, update their bio/avatar/banner, view profiles, follow users and see their online status. A default avatar fallback is displayed when no image exists. | `abbouras`, `slatrech` |
 | 7 | Remote authentication with OAuth 2.0 | Minor | 1 | The authorization-code flow links a local account to 42. Client secrets and token exchange stay on the backend, and 42 tokens are refreshed server-side. | `abbouras`, `slatrech` |
 | 8 | Advanced analytics dashboard with data visualization | Major | 2 | Logtime analytics include several interactive Recharts visualizations, summary metrics, a customizable date range, periodic updates, and PDF/CSV exports. | `aykrifa`, `abbouras` |
-| 9 | Complete notification system for creation, update and deletion actions | Minor | 1 | Notifications are persisted in PostgreSQL, exposed through an in-app inbox, pushed immediately through WebSockets and automatically removed after seven days. They cover application resource lifecycle and social actions. | `abbouras`, `slatrech` |
-|  | **Total** |  | **15** | **The 14-point minimum is reached with a one-point margin.** |  |
+| 9 | Custom module: 42 Intra data-integration layer | Major | 2 | BetterIntra needs to safely combine read-only 42 school data with BetterIntra-owned social data, and no catalog module covers that integration layer. The backend owns OAuth tokens and exposes normalized, paginated 42 data for profiles, cursus, projects, evaluations, search and logtime. It isolates third-party requests behind a server-side proxy, handles external API failures, caches repeated requests in Redis with scoped TTL keys, and merges 42 and BetterIntra event sources into one agenda without writing to the 42 API. This adds the product’s core value while keeping the frontend independent of the external API. It is Major because it spans authentication boundaries, resilient third-party communication, caching, data normalization and multi-source composition. | `abbouras` |
+|  | **Total** |  | **16** | **The 14-point minimum is reached with a two-point margin.** |  |
 
-No custom “Module of choice” is claimed, so no custom-module justification is required.
+The custom Major module is the complete 42 data-integration layer; Redis TTL caching is one resilience component of that larger system, not a separate module. It is distinct from the OAuth Minor module: OAuth establishes the user’s remote authorization, whereas the custom layer manages the subsequent read-only, cached and normalized use of 42 data throughout the product. Notifications are implemented and documented as product functionality but are not claimed as the catalog notification module because update and deletion actions are not yet covered. Profile-media uploads are deliberately not claimed as the built-in file-management module: they handle only avatars and banners, rather than the required multiple file types and upload-progress workflow. Earlier Prometheus/Grafana scaffolding was removed from the final deployment and is therefore not a claimable monitoring module.
 
 ## Instructions
 
@@ -345,7 +345,7 @@ This command:
 4. applies Alembic migrations through the one-shot `migrate` service;
 5. starts FastAPI, the static frontend server and the HTTPS reverse proxy.
 
-The first build may take several minutes. `make up` runs in the foreground; use `Ctrl+C` to stop the stack. The one-shot `migrate` service runs `alembic upgrade head`, so an existing database receives any pending schema revisions before the backend starts.
+The first build may take several minutes. `make up` runs in the foreground; use `Ctrl+C` to stop the stack. The one-shot `migrate` service runs `alembic upgrade head`, so an existing database receives any pending schema revisions before the backend starts. Compose keeps PostgreSQL data in `db_data` and uploaded profile avatars/banners in `media_data`; both named volumes survive normal stops and image rebuilds.
 
 ### 3. Open the application
 
@@ -370,7 +370,12 @@ make logs       # follow service logs
 make down       # stop containers and keep PostgreSQL data
 make restart    # stop and rebuild/restart the stack
 make clean      # remove built images but keep database volumes
+make kill       # remove project containers and images, but keep volumes (confirmation required)
+make hard-reset # run kill, then rebuild and start the stack
+make drop-db    # permanently delete the PostgreSQL volume (confirmation required)
 ```
+
+`make kill` and `make hard-reset` preserve both the database and uploaded-media volumes. `make drop-db` permanently removes only the PostgreSQL volume; it does not remove uploaded media.
 
 Detailed deployment and troubleshooting information is available in [`docs/deploiement.md`](docs/deploiement.md).
 
@@ -487,6 +492,7 @@ The major challenges were external API limits, expiring OAuth tokens, combining 
 - built the Docker Compose service graph for PostgreSQL, Redis, migrations, FastAPI, the web server and the proxy;
 - configured local HTTPS/WSS and nginx reverse proxying;
 - implemented health checks and dependency-based startup ordering;
+- persisted uploaded avatar and banner files in a Docker named volume so they survive backend-container replacement;
 - standardized root environment variables and OAuth redirect configuration;
 - documented deployment and troubleshooting;
 - configured GitHub Actions for backend tests and frontend production builds;
