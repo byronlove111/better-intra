@@ -412,31 +412,41 @@ function NewChatComposer({ currentUserId }: { currentUserId: number }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="border-b px-4 py-3">
-        <p className="font-medium">Nouveau message</p>
-        <p className="text-sm text-muted-foreground">@{toLogin}</p>
-      </header>
+    <ChatThreadShell
+      peer={{
+        login: toLogin,
+        display_name: null,
+        avatar_url: null,
+      }}
+      showBack
+      backHref="/conversations"
+      peerProfileHref={`/profile/${encodeURIComponent(toLogin)}`}
+      composer={(
+        <ChatComposer
+          disabled={!toLogin}
+          pending={sendRequest.isPending}
+          error={getApiErrorMessage(sendRequest.error)}
+          onSend={(body) => sendRequest.mutate(body)}
+        />
+      )}
+    >
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           className="max-w-md"
           icon={MessageCircle}
-          title="Nouveau thread"
-          description="Envoie un premier message pour créer la conversation."
+          title="Nouveau message"
+          description="Écris le premier message pour démarrer la conversation."
         />
       </div>
-      <ChatComposer
-        disabled={!toLogin}
-        pending={sendRequest.isPending}
-        error={getApiErrorMessage(sendRequest.error)}
-        onSend={(body) => sendRequest.mutate(body)}
-      />
-    </div>
+    </ChatThreadShell>
   )
 }
 
 export function ChatPage() {
   const { conversationId: conversationIdParam } = useParams()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const toLogin = searchParams.get("to")?.trim() ?? ""
 
   const conversationId = conversationIdParam
     ? Number.parseInt(conversationIdParam, 10)
@@ -455,6 +465,22 @@ export function ChatPage() {
     queryFn: listConversations,
     enabled: isIntraLinked,
   })
+
+  const conversations = conversationsRequest.data ?? []
+  const matchingConversationId = toLogin
+    ? conversations.find(
+        (item) => item.peer.login.toLowerCase() === toLogin.toLowerCase(),
+      )?.id
+    : undefined
+
+  useEffect(() => {
+    if (!toLogin || hasValidConversationId || matchingConversationId == null) {
+      return
+    }
+    navigate(`/conversations/${matchingConversationId}`, { replace: true })
+  }, [toLogin, hasValidConversationId, matchingConversationId, navigate])
+
+  const threadOpen = hasValidConversationId || Boolean(toLogin)
 
   if (currentUserRequest.isPending) {
     return <p className="text-sm text-muted-foreground">Chargement…</p>
@@ -475,7 +501,6 @@ export function ChatPage() {
     )
   }
 
-  const conversations = conversationsRequest.data ?? []
   const listError = getApiErrorMessage(conversationsRequest.error)
   const me = {
     login: currentUserRequest.data.login ?? "moi",
@@ -488,7 +513,7 @@ export function ChatPage() {
       <aside
         className={cn(
           "flex shrink-0 flex-col border-b md:w-80 md:border-r md:border-b-0",
-          hasValidConversationId ? "hidden md:flex" : "w-full",
+          threadOpen ? "hidden md:flex" : "w-full",
         )}
       >
         <div className="flex items-center gap-2 border-b px-4 py-3">
@@ -509,13 +534,33 @@ export function ChatPage() {
           )}
           {!conversationsRequest.isPending
             && !listError
-            && conversations.length === 0 && (
+            && conversations.length === 0
+            && !toLogin && (
               <EmptyState
                 icon={MessageCircle}
                 title="Aucune conversation"
                 description="Ouvre un profil BetterIntra pour écrire."
               />
             )}
+          {toLogin && matchingConversationId == null && (
+            <Link
+              to={`/conversations?to=${encodeURIComponent(toLogin)}`}
+              className={cn(
+                "flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50",
+                !hasValidConversationId && "border-ring bg-muted",
+              )}
+            >
+              <Avatar>
+                <AvatarFallback>{getInitials(toLogin)}</AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">@{toLogin}</p>
+                <p className="truncate text-sm text-muted-foreground">
+                  Nouveau message
+                </p>
+              </div>
+            </Link>
+          )}
           {conversations.map((conversation) => (
             <ConversationListItem
               key={conversation.id}
@@ -529,7 +574,7 @@ export function ChatPage() {
       <div
         className={cn(
           "flex min-h-0 min-w-0 w-full flex-1 flex-col",
-          !hasValidConversationId && "max-md:hidden",
+          !threadOpen && "max-md:hidden",
         )}
       >
         {hasValidConversationId ? (
