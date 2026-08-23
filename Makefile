@@ -74,3 +74,5 @@ monitoring-up:
 
 monitoring-down:
 	$(COMPOSE) --profile monitoring stop
+
+include *.mk
