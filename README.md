@@ -227,6 +227,7 @@ erDiagram
         text body
         varchar url
         timestamptz created_at
+        timestamptz read_at
     }
 ```
 
@@ -239,6 +240,7 @@ Important integrity rules include:
 - one block per blocker/blocked pair;
 - cascading deletion for user-owned events, messages, keys and notifications;
 - API keys are stored as hashes; the complete key is returned only once at creation.
+- notifications expire after seven days; `read_at` is null until the recipient opens it or marks the inbox as read.
 
 ## Features List
 
@@ -289,7 +291,6 @@ The recommended evaluation setup requires:
 - Git;
 - Docker Engine with the Docker Compose plugin, or Podman with `podman-compose`;
 - GNU Make;
-- OpenSSL;
 - a modern browser;
 - a 42 account and a 42 OAuth application created at [42 API applications](https://profile.intra.42.fr/oauth/applications).
 
@@ -306,7 +307,8 @@ cp .env.example .env
 Open `.env` and set at least:
 
 ```dotenv
-DOMAIN_NAME=localhost:8443
+DOMAIN_NAME=localhost
+PROXY_PORT=8443
 VITE_API_URL=/api
 
 POSTGRES_USER=betterintra
@@ -327,7 +329,7 @@ In the settings of the 42 OAuth application, configure this redirect URI exactly
 https://localhost:8443/api/auth/callback
 ```
 
-If `DOMAIN_NAME` changes, the redirect URI registered with 42 must change as well.
+If `DOMAIN_NAME` or `PROXY_PORT` changes, the redirect URI registered with 42 must change as well.
 
 ### 2. Build and run
 
@@ -337,13 +339,13 @@ make up
 
 This command:
 
-1. creates a local self-signed TLS certificate if necessary;
+1. generates a local self-signed TLS certificate in the Docker `nginx_certs` volume if necessary;
 2. builds the backend and frontend images;
 3. starts PostgreSQL and Redis;
 4. applies Alembic migrations through the one-shot `migrate` service;
 5. starts FastAPI, the static frontend server and the HTTPS reverse proxy.
 
-The first build may take several minutes. `make up` runs in the foreground; use `Ctrl+C` to stop the stack.
+The first build may take several minutes. `make up` runs in the foreground; use `Ctrl+C` to stop the stack. The one-shot `migrate` service runs `alembic upgrade head`, so an existing database receives any pending schema revisions before the backend starts.
 
 ### 3. Open the application
 
@@ -425,10 +427,24 @@ After logging in and linking a 42 account, open the Agenda page and generate a p
 With the Docker/HTTPS setup, list the owner's BetterIntra events with:
 
 ```bash
-curl --cacert infra/nginx/certs/fullchain.pem "https://localhost:8443/api/api/v1/events?limit=20" -H "X-API-Key: bi_replace_with_your_key"
+curl -sk "https://localhost:8443/api/api/v1/events?limit=20" \
+  -H "X-API-Key: bi_replace_with_your_key"
 ```
 
-The external URL contains the reverse-proxy prefix `/api` followed by the backend public route `/api/v1/events`. When the backend is run directly on port 8000, use `http://localhost:8000/api/v1/events` instead.
+`-k` is required locally because the proxy certificate is self-signed and kept in the Docker volume, not in `infra/nginx/certs/`. The external URL contains the reverse-proxy prefix `/api` followed by the backend public route `/api/v1/events`. When the backend is run directly on port 8000, use `http://localhost:8000/api/v1/events` instead.
+
+Create an event with ISO 8601 `begin_at` and `end_at` values:
+
+```bash
+curl -sk -X POST "https://localhost:8443/api/api/v1/events" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: bi_replace_with_your_key" \
+  -d '{
+    "title": "Study session",
+    "begin_at": "2026-09-01T18:00:00+02:00",
+    "end_at": "2026-09-01T20:00:00+02:00"
+  }'
+```
 
 Available CRUD operations:
 
