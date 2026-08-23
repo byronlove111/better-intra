@@ -55,6 +55,8 @@ services:
     <<: *server-base
     container_name: backend
     restart: unless-stopped
+    volumes:
+      - media_data:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -118,3 +120,4 @@ services:
 
 volumes:
   db_data:
+  media_data:
