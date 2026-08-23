@@ -44,11 +44,11 @@ function formatDate(value: string | null) {
 
 function buildUsageExample(apiBase: string, apiKey: string) {
   return `# Lister tes events
-curl -s "${apiBase}/api/v1/events?limit=20" \\
+curl -sk "${apiBase}/api/v1/events?limit=20" \\
   -H "X-API-Key: ${apiKey}"
 
 # Créer un event
-curl -s -X POST "${apiBase}/api/v1/events" \\
+curl -sk -X POST "${apiBase}/api/v1/events" \\
   -H "Content-Type: application/json" \\
   -H "X-API-Key: ${apiKey}" \\
   -d '{
