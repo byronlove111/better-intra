@@ -1,5 +1,7 @@
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from threading import Lock
+from time import monotonic, sleep
 from typing import Any
 from urllib.parse import urlencode
 
@@ -11,6 +13,22 @@ from app.auth.auth_service import extract_avatar_url, require_forty_two_oauth_co
 from app.config import settings
 from app.users import user_repository
 from app.users.user_model import User
+
+_FORTY_TWO_REQUEST_GAP_SECONDS = 0.35
+_forty_two_request_lock = Lock()
+_last_forty_two_request_at = 0.0
+
+
+def _pace_forty_two_request() -> None:
+    """Keep upstream 42 requests spaced out across concurrent web requests."""
+    global _last_forty_two_request_at
+
+    with _forty_two_request_lock:
+        elapsed = monotonic() - _last_forty_two_request_at
+        remaining = _FORTY_TWO_REQUEST_GAP_SECONDS - elapsed
+        if remaining > 0:
+            sleep(remaining)
+        _last_forty_two_request_at = monotonic()
 
 
 def refresh_forty_two_tokens(refresh_token: str) -> dict[str, Any]:
@@ -110,6 +128,7 @@ def forty_two_get(
 
     try:
         with httpx.Client(timeout=30.0) as client:
+            _pace_forty_two_request()
             response = client.get(url, headers={"Authorization": f"Bearer {access_token}"})
     except httpx.HTTPError as exc:
         raise HTTPException(

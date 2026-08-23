@@ -19,10 +19,32 @@ type RefreshResponse = {
 type ApiRequestOptions = RequestInit & {
   requiresAuth?: boolean
   retryOnUnauthorized?: boolean
+  trafficClass?: "default" | "intra"
 }
 
 // Share one refresh request if several protected calls receive a 401 together.
 let refreshPromise: Promise<void> | null = null
+let intraQueue = Promise.resolve()
+
+const INTRA_REQUEST_GAP_MS = 750
+
+function scheduleIntraRequest<T>(request: () => Promise<T>): Promise<T> {
+  const scheduled = intraQueue.then(
+    () =>
+      new Promise<T>((resolve, reject) => {
+        window.setTimeout(() => {
+          void request().then(resolve, reject)
+        }, INTRA_REQUEST_GAP_MS)
+      }),
+  )
+
+  // Keep the queue alive when an individual request fails.
+  intraQueue = scheduled.then(
+    () => undefined,
+    () => undefined,
+  )
+  return scheduled
+}
 
 export class ApiError extends Error {
   status: number
@@ -53,20 +75,25 @@ export async function apiRequest<T>(
   const {
     requiresAuth = true,
     retryOnUnauthorized = true,
+    trafficClass = "default",
     ...requestOptions
   } = options
   const accessToken = getAccessToken()
 
-  const response = await fetch(`${API_URL}${path}`, {
-    ...requestOptions,
-    headers: {
-      "Content-Type": "application/json",
-      ...(requiresAuth && accessToken
-        ? { Authorization: `Bearer ${accessToken}` }
-        : {}),
-      ...requestOptions.headers,
-    },
-  })
+  const send = () =>
+    fetch(`${API_URL}${path}`, {
+      ...requestOptions,
+      headers: {
+        "Content-Type": "application/json",
+        ...(requiresAuth && accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : {}),
+        ...requestOptions.headers,
+      },
+    })
+  const response = await (
+    trafficClass === "intra" ? scheduleIntraRequest(send) : send()
+  )
 
   if (response.status === 401 && requiresAuth && retryOnUnauthorized) {
     try {

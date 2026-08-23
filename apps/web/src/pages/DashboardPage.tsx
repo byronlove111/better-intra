@@ -151,26 +151,10 @@ export function DashboardPage() {
     queryFn: getMyFriendStats,
     enabled: dashboardQueriesEnabled,
   })
-  const evaluationsRequest = useQuery({
-    queryKey: ["dashboard", "evaluations"],
-    queryFn: getDashboardEvaluations,
-    enabled:
-      dashboardQueriesEnabled
-      && requestStage >= 1
-      && profileRequest.isSuccess,
-  })
   const onlineFriendsRequest = useQuery({
     queryKey: presenceOnlineQueryKey,
     queryFn: getDashboardOnlineFriends,
     enabled: dashboardQueriesEnabled,
-  })
-  const eventsRequest = useQuery({
-    queryKey: ["dashboard", "events", "today"],
-    queryFn: getDashboardEvents,
-    enabled:
-      dashboardQueriesEnabled
-      && requestStage >= 2
-      && evaluationsRequest.isSuccess,
   })
   const projectsRequest = useQuery({
     queryKey: ["dashboard", "projects", "in_progress"],
@@ -179,6 +163,22 @@ export function DashboardPage() {
       return page.items.filter((project) => project.status === "in_progress")
     },
     enabled: dashboardQueriesEnabled && profileRequest.isSuccess,
+  })
+  const evaluationsRequest = useQuery({
+    queryKey: ["dashboard", "evaluations"],
+    queryFn: getDashboardEvaluations,
+    enabled:
+      dashboardQueriesEnabled
+      && requestStage >= 1
+      && projectsRequest.isSuccess,
+  })
+  const eventsRequest = useQuery({
+    queryKey: ["dashboard", "events", "today"],
+    queryFn: getDashboardEvents,
+    enabled:
+      dashboardQueriesEnabled
+      && requestStage >= 2
+      && evaluationsRequest.isSuccess,
   })
 
   const oauthStatus = searchParams.get("intra")

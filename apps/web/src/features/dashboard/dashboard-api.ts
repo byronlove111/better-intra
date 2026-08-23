@@ -88,6 +88,7 @@ export async function getDashboardEvents() {
 
   const response = await apiRequest<AgendaResponse>(
     `/events?${search.toString()}`,
+    { trafficClass: "intra" },
   );
   return response.items;
 }
@@ -132,6 +133,7 @@ export async function getEvaluationsPage(
 ) {
   return apiRequest<EvaluationsResponse>(
     `/me/intra/evaluations?role=${role}&page=${page}&page_size=${pageSize}`,
+    { trafficClass: "intra" },
   );
 }
 

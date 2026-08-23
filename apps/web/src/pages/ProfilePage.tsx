@@ -6,7 +6,7 @@ import {
   UserRoundMinus,
   UserRoundPlus,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 
 import { EmptyState } from "@/components/EmptyState"
@@ -120,6 +120,7 @@ export function ProfilePage() {
   const [isEditingBio, setIsEditingBio] = useState(false)
   const [bioDraft, setBioDraft] = useState("")
   const [selectedCursusId, setSelectedCursusId] = useState<number | null>(null)
+  const [requestStage, setRequestStage] = useState(0)
   const logtimeRange = useMemo(() => getLastMonthsRange(3), [])
 
   const currentUserRequest = useQuery({
@@ -132,6 +133,16 @@ export function ProfilePage() {
     queryFn: () => (login ? getUserProfile(login) : getMyProfile()),
   })
   const hasLoadedIntraProfile = Boolean(profileRequest.data?.intra)
+
+  useEffect(() => {
+    if (!hasLoadedIntraProfile) {
+      setRequestStage(0)
+      return
+    }
+
+    const timer = window.setTimeout(() => setRequestStage(1), 750)
+    return () => window.clearTimeout(timer)
+  }, [hasLoadedIntraProfile, profileKey])
 
   const statsRequest = useQuery({
     queryKey: ["friends", "stats", profileKey],
@@ -199,19 +210,19 @@ export function ProfilePage() {
     },
   })
 
+  const projectsRequest = useQuery({
+    queryKey: ["projects", profileKey],
+    queryFn: () => getProfileProjects(login),
+    enabled: hasLoadedIntraProfile && requestStage >= 1,
+  })
+
   const logtimeRequest = useQuery({
     queryKey: ["logtime", profileKey, logtimeRange.beginAt],
     queryFn: () =>
       getProfileLogtime(login, logtimeRange.beginAt, logtimeRange.endAt),
-    enabled: hasLoadedIntraProfile,
-    refetchInterval: hasLoadedIntraProfile ? 600_000 : false,
+    enabled: projectsRequest.isSuccess,
+    refetchInterval: projectsRequest.isSuccess ? 600_000 : false,
     refetchIntervalInBackground: false,
-  })
-
-  const projectsRequest = useQuery({
-    queryKey: ["projects", profileKey],
-    queryFn: () => getProfileProjects(login),
-    enabled: hasLoadedIntraProfile,
   })
 
   if (profileRequest.isPending) {
