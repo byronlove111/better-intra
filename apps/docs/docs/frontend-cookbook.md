@@ -160,7 +160,7 @@ await fetch("http://localhost:8000/messages", {
 
 ## Notifications
 
-Liste REST + event WS `notification.created`. Pas de mark-as-read.
+Liste REST + event WS `notification.created`. Badge = `unread_count`. Clic → `POST /notifications/{id}/read`. Bouton « Tout lu » → `POST /notifications/read-all`.
 
 ```js
 const { items } = await fetch(

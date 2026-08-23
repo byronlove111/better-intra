@@ -17,7 +17,13 @@ class NotificationOut(BaseModel):
     body: str
     url: str = Field(description="Front path to open when clicked, e.g. /conversations/1")
     created_at: datetime
+    read_at: datetime | None = None
 
 
 class NotificationListOut(BaseModel):
     items: list[NotificationOut]
+    unread_count: int = 0
+
+
+class NotificationReadAllOut(BaseModel):
+    updated: int

@@ -21,18 +21,28 @@ export type Notification = {
   body: string
   url: string
   created_at: string
+  read_at: string | null
 }
 
-type NotificationsResponse = {
+export type NotificationsResponse = {
   items: Notification[]
+  unread_count: number
 }
 
 export async function getNotifications() {
-  const response = await apiRequest<NotificationsResponse>(
-    "/notifications?limit=20",
-  )
+  return apiRequest<NotificationsResponse>("/notifications?limit=20")
+}
 
-  return response.items
+export function markNotificationRead(notificationId: number) {
+  return apiRequest<Notification>(`/notifications/${notificationId}/read`, {
+    method: "POST",
+  })
+}
+
+export function markAllNotificationsRead() {
+  return apiRequest<{ updated: number }>("/notifications/read-all", {
+    method: "POST",
+  })
 }
 
 export type IntraEvaluationFeedback = {
