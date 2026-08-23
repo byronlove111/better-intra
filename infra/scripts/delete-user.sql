@@ -28,10 +28,10 @@ BEGIN;
 -- Apercu : confirme que le compte existe avant de committer
 SELECT id, email, login, forty_two_id, created_at
 FROM users
-WHERE email = 'aykrifa@student.42.fr';
+WHERE email = 'aykrifa@42.student.fr';
 
 DELETE FROM users
-WHERE email = 'aykrifa@student.42.fr'
+WHERE email = 'aykrifa@42.student.fr'
 RETURNING id, email;
 
 COMMIT;
