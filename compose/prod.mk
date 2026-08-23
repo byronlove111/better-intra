@@ -1,7 +1,7 @@
 DOMAIN_NAME ?= betterintra.ayoub-krifa.fr
 PROD_COMPOSE := $(COMPOSE) -f compose.yml -f compose/prod-compose.yml
 
-prod: certs
+prod:
 	$(PROD_COMPOSE) up -d --build
 
 # Sanity check post-deploiement : tunnel Cloudflare + domaine public accessible
